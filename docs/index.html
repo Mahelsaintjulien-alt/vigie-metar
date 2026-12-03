@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vigie METAR</title>
+<meta name="description" content="Relevés en direct des stations de résolution Polymarket : New York, Los Angeles, Miami, Singapour, Kuala Lumpur.">
+<meta name="theme-color" content="#EDF1F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0A111D" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vigie">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Mise en page : une colonne de « fiches station » (lecture au pouce), détail plein écran par station ;
+   palette tirée des cartes aéronautiques (encre marine, magenta des aérodromes, papier bleuté). */
+:root {
+  --bg: #EDF1F4;
+  --surface: #FFFFFF;
+  --surface-2: #F4F7F9;
+  --ink: #13203A;
+  --muted: #5A6A7E;
+  --line: #D6DEE5;
+  --accent: #A3166F;
+  --accent-soft: rgba(163, 22, 111, .10);
+  --hot: #C2410C;
+  --hot-soft: rgba(194, 65, 12, .10);
+  --cold: #1F5FB0;
+  --cold-soft: rgba(31, 95, 176, .10);
+  --ok: #1E7A4C;
+  --warn: #9A6400;
+  --dead: #A3AEBB;
+  --f-display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A111D; --surface: #111A29; --surface-2: #0E1623; --ink: #E4EBF3; --muted: #8C9BB0; --line: #223149;
+    --accent: #EE5DB3; --accent-soft: rgba(238, 93, 179, .15); --hot: #FF8A57; --hot-soft: rgba(255, 138, 87, .14);
+    --cold: #6EA8F5; --cold-soft: rgba(110, 168, 245, .14); --ok: #4CC38A; --warn: #E3B04B; --dead: #4A5A70;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A111D; --surface: #111A29; --surface-2: #0E1623; --ink: #E4EBF3; --muted: #8C9BB0; --line: #223149;
+  --accent: #EE5DB3; --accent-soft: rgba(238, 93, 179, .15); --hot: #FF8A57; --hot-soft: rgba(255, 138, 87, .14);
+  --cold: #6EA8F5; --cold-soft: rgba(110, 168, 245, .14); --ok: #4CC38A; --warn: #E3B04B; --dead: #4A5A70;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.45 var(--f-body);
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+}
+button { font: inherit; color: inherit; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+[hidden] { display: none !important; }
+
+.wrap {
+  max-width: 680px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.num { font-family: var(--f-display); font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--f-mono); }
+
+/* Barre du haut */
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.topbar-in { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink); }
+.brand svg { width: 26px; height: 26px; flex: none; }
+.brand b { font: 700 22px/1 var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+.brand span { font: 500 12px/1 var(--f-mono); color: var(--muted); letter-spacing: .06em; }
+.sync { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sync-text { font-size: 12px; color: var(--muted); text-align: right; line-height: 1.25; }
+.sync-text b { color: var(--ink); font-weight: 600; }
+.icon-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--surface); display: grid; place-items: center; cursor: pointer; flex: none;
+}
+.icon-btn svg { width: 20px; height: 20px; }
+.icon-btn.spin svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .icon-btn.spin svg { animation: none; } }
+
+.banner {
+  margin-top: 10px; font-size: 13px; color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  border-radius: 10px; padding: 8px 12px;
+}
+
+/* Liste */
+.lede { color: var(--muted); font-size: 13.5px; margin: 14px 0 12px; text-wrap: pretty; }
+.cards { display: grid; gap: 12px; }
+.card {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  padding: 14px 14px 12px; color: inherit; text-decoration: none;
+}
+.card:active { transform: scale(.995); }
+.card-head { display: flex; align-items: baseline; gap: 8px; }
+.city { font: 600 24px/1 var(--f-display); letter-spacing: .01em; }
+.icao {
+  font: 500 12px/1 var(--f-mono); color: var(--accent); letter-spacing: .08em;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 5px; padding: 3px 5px;
+}
+.clock { margin-left: auto; text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.clock b { font: 600 18px/1 var(--f-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.metrics { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 8px; margin-top: 12px; }
+.metric { min-width: 0; }
+.metric label {
+  display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600;
+}
+.metric .v { font: 600 40px/1 var(--f-display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.metric .v small { font-size: 18px; font-weight: 500; margin-left: 1px; color: var(--muted); }
+.metric .sub { font-size: 12px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metric.mx .v { color: var(--hot); }
+.metric.mn .v { color: var(--cold); }
+.metric .na { color: var(--dead); }
+
+.spark { display: block; width: 100%; height: 48px; margin-top: 10px; }
+
+.lines { display: grid; gap: 6px; margin-top: 10px; font-size: 13px; }
+.line { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.line .k { flex: none; width: 74px; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.line .t { min-width: 0; }
+.chip {
+  display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+}
+.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 9%, transparent); }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 9%, transparent); }
+.chip.hot { color: var(--hot); border-color: color-mix(in srgb, var(--hot) 40%, transparent); background: var(--hot-soft); }
+.chip.cold { color: var(--cold); border-color: color-mix(in srgb, var(--cold) 40%, transparent); background: var(--cold-soft); }
+.chip.acc { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); }
+
+.hint {
+  margin-top: 14px; background: var(--surface); border: 1px dashed var(--line); border-radius: 14px;
+  padding: 12px 14px; font-size: 13px; color: var(--muted); display: flex; gap: 10px; align-items: flex-start;
+}
+.hint b { color: var(--ink); }
+.hint button { margin-left: auto; border: 0; background: none; color: var(--accent); font-weight: 600; cursor: pointer; padding: 0 0 0 8px; }
+
+/* Détail */
+.d-head { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; }
+.back {
+  display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--surface);
+  border-radius: 999px; padding: 6px 12px 6px 8px; cursor: pointer; font-size: 14px; text-decoration: none; color: var(--ink);
+}
+.back svg { width: 16px; height: 16px; }
+.seg { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--surface); }
+.seg button { border: 0; background: none; border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 600; }
+
+.d-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 10px; margin: 12px 0 2px; }
+.d-title h1 { margin: 0; font: 700 34px/1 var(--f-display); text-wrap: balance; }
+.d-sub { color: var(--muted); font-size: 13px; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-top: 12px; }
+.panel h2 {
+  margin: 0 0 10px; font: 600 13px/1.2 var(--f-body); text-transform: uppercase; letter-spacing: .09em; color: var(--muted);
+  display: flex; align-items: center; gap: 8px;
+}
+.panel h2 .chip { text-transform: none; letter-spacing: 0; }
+.big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.big .metric .v { font-size: 48px; }
+.facts { display: grid; gap: 7px; margin-top: 12px; font-size: 13.5px; }
+
+.chart-box { margin-top: 4px; min-height: 230px; }
+.chart-box svg { display: block; width: 100%; }
+.chart-box text { font-family: var(--f-body); font-size: 10.5px; fill: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+.nochart { color: var(--muted); font-size: 13px; padding: 30px 0; text-align: center; }
+
+.tabs { display: inline-flex; gap: 4px; margin-left: auto; }
+.tabs button {
+  border: 1px solid var(--line); background: var(--surface-2); border-radius: 8px; padding: 4px 10px; font-size: 12px;
+  cursor: pointer; color: var(--muted); text-transform: none; letter-spacing: 0;
+}
+.tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+
+.buckets { display: grid; gap: 4px; }
+.bk { display: grid; grid-template-columns: 92px 1fr 46px; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: 14px; }
+.bk .lab { font-family: var(--f-display); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bk .bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--line); }
+.bk .bar i { display: block; height: 100%; background: var(--ink); opacity: .55; }
+.bk .px { text-align: right; font-family: var(--f-display); font-size: 17px; font-variant-numeric: tabular-nums; }
+.bk.dead { color: var(--dead); }
+.bk.dead .lab { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.bk.dead .bar i { background: var(--dead); }
+.bk.here { background: var(--hot-soft); }
+.bk.here .bar i { background: var(--hot); opacity: .9; }
+.bk.here.low { background: var(--cold-soft); }
+.bk.here.low .bar i { background: var(--cold); }
+.bk.fav .px { color: var(--accent); font-weight: 700; }
+.bk-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+.obs { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.obs th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; padding: 0 6px 6px; border-bottom: 1px solid var(--line); }
+.obs td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; font-variant-numeric: tabular-nums; }
+.obs td.o { font: 600 18px/1 var(--f-display); }
+.obs tr.speci td { color: var(--muted); }
+.obs tr.speci td.o { text-decoration: line-through; }
+.obs .raw td { font: 11.5px/1.4 var(--f-mono); color: var(--muted); padding-top: 0; word-break: break-all; }
+.obs tr.has-raw td { border-bottom: 0; }
+.table-scroll { overflow-x: auto; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; cursor: pointer; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px; }
+
+.foot { margin-top: 22px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.foot p { margin: 0 0 8px; max-width: 65ch; }
+.foot b { color: var(--ink); font-weight: 600; }
+
+@media (max-width: 380px) {
+  .metric .v { font-size: 34px; }
+  .big .metric .v { font-size: 40px; }
+  .city { font-size: 22px; }
+  .bk { grid-template-columns: 80px 1fr 42px; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="#" aria-label="Vigie, toutes les stations">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="9" fill="none" stroke="var(--accent)" stroke-width="3"/>
+        <g stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round">
+          <line x1="16" y1="2.5" x2="16" y2="5.5"/><line x1="16" y1="26.5" x2="16" y2="29.5"/>
+          <line x1="4.3" y1="9.2" x2="6.9" y2="10.7"/><line x1="25.1" y1="21.3" x2="27.7" y2="22.8"/>
+          <line x1="4.3" y1="22.8" x2="6.9" y2="21.3"/><line x1="25.1" y1="10.7" x2="27.7" y2="9.2"/>
+        </g>
+        <line x1="11.5" y1="20" x2="20.5" y2="12" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <b>Vigie</b><span>METAR</span>
+    </a>
+    <div class="sync">
+      <div class="sync-text" id="syncText" aria-live="polite">Chargement…</div>
+      <button class="icon-btn" id="refreshBtn" type="button" aria-label="Actualiser maintenant">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap"><div id="banner" class="banner" hidden></div></div>
+
+<main id="listView" class="wrap">
+  <p class="lede">Les 5 stations de résolution, calculées comme Polymarket : METAR de routine uniquement, température du groupe T au dixième, SPECI exclus. Touchez une station pour la courbe, les tranches du marché et les METAR bruts.</p>
+  <div class="cards" id="cards"></div>
+  <div class="hint" id="installHint" hidden>
+    <div>Sur iPhone, ouvrez cette page dans Safari puis <b>Partager → Sur l'écran d'accueil</b> : Vigie s'ouvrira comme une app, en plein écran.</div>
+    <button type="button" id="hintClose">OK</button>
+  </div>
+</main>
+
+<main id="detailView" class="wrap" hidden></main>
+
+<footer class="wrap foot">
+  <p><b>Règle appliquée.</b> Valeur qualifiante = plus haute (ou plus basse) température des METAR de routine de la journée locale. On lit le groupe T des remarques (dixièmes de °C) ; à défaut, le groupe température du corps (degrés entiers). Les SPECI ne comptent pas. En °F : °C × 9/5 + 32, arrondi à l'entier, une valeur en ,5 exact arrondie vers le haut.</p>
+  <p><b>Sources.</b> METAR : miroir IEM (Iowa State) des bulletins de l'Aviation Weather Center, 2 à 5 min de retard. Lectures 5 min (stations US) : flux ASOS haute fréquence, au degré Celsius entier, indicatif, ne compte pas pour la résolution. Prévision : Open-Meteo, recalée sur l'écart constaté au dernier METAR (indicative ; la courbe en pointillés reste la sortie brute). Marché : Polymarket. Mise à jour automatique toutes les 5 min quand l'app est ouverte.</p>
+</footer>
+
+<script>
+'use strict';
+
+/* ───────── Stations ───────── */
+// rmin : minutes habituelles des METAR de routine (repli si l'historique n'est pas encore appris).
+const STATIONS = [
+  { id: 'KLGA', iem: 'LGA',  net: 'NY_ASOS',  city: 'New York',     place: 'LaGuardia',        slug: 'nyc',          tz: 'America/New_York',    unit: 'F', lat: 40.77945, lon: -73.88027, hf: true,  rmin: [51] },
+  { id: 'KLAX', iem: 'LAX',  net: 'CA_ASOS',  city: 'Los Angeles',  place: 'Los Angeles Intl', slug: 'los-angeles',  tz: 'America/Los_Angeles', unit: 'F', lat: 33.93817, lon: -118.3866, hf: true,  rmin: [53] },
+  { id: 'KMIA', iem: 'MIA',  net: 'FL_ASOS',  city: 'Miami',        place: 'Miami Intl',       slug: 'miami',        tz: 'America/New_York',    unit: 'F', lat: 25.78806, lon: -80.31692, hf: true,  rmin: [53] },
+  { id: 'WSSS', iem: 'WSSS', net: 'SG__ASOS', city: 'Singapour',    place: 'Changi',           slug: 'singapore',    tz: 'Asia/Singapore',      unit: 'C', lat: 1.368,    lon: 103.982,   hf: false, rmin: [0, 30] },
+  { id: 'WMKK', iem: 'WMKK', net: 'MY__ASOS', city: 'Kuala Lumpur', place: 'KLIA Sepang',      slug: 'kuala-lumpur', tz: 'Asia/Kuala_Lumpur',   unit: 'C', lat: 2.747,    lon: 101.714,   hf: false, rmin: [0, 30] },
+];
+const BY_HASH = Object.fromEntries(STATIONS.map(s => [s.id.toLowerCase(), s]));
+const BY_IEM = Object.fromEntries(STATIONS.map(s => [s.iem, s]));
+
+const IEM = 'https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py';
+const IEM_HIST = 'https://mesonet.agron.iastate.edu/api/1/obhistory.json';
+const GAMMA = 'https://gamma-api.polymarket.com';
+const OPEN_METEO = 'https://api.open-meteo.com/v1/forecast';
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
+const REFRESH = 5 * MIN, FC_TTL = 30 * MIN, MK_TTL = 4 * MIN;
+const CACHE_KEY = 'vigie.cache.v2';
+
+const S = {
+  routine: {},   // METAR de routine faisant foi (IEM asos.py, type 3) par station
+  ox: {},        // historique IEM par « station|date » : rapports hors 5 min (routine + SPECI, non typés)
+  hf: {}, fc: {}, mk: {}, err: {}, at: {},
+  asosNext: 0, asosFail: 0, lastTry: 0,
+  busy: false, day: 'today', kind: 'highest', raw: false,
+};
+
+/* ───────── Utilitaires ───────── */
+const $ = sel => document.querySelector(sel);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = x => { const v = parseFloat(x); return Number.isFinite(v) ? v : null; };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* stockage indisponible */ } },
+};
+
+const _fmt = new Map();
+function lp(ms, tz) { // heure locale d'une station : {date: 'YYYY-MM-DD', min: minutes depuis minuit}
+  let f = _fmt.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    _fmt.set(tz, f);
+  }
+  const p = {};
+  for (const x of f.formatToParts(ms)) p[x.type] = x.value;
+  const h = +p.hour % 24;
+  return { date: `${p.year}-${p.month}-${p.day}`, min: h * 60 + (+p.minute) };
+}
+const hm = min => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const todayOf = st => lp(Date.now(), st.tz).date;
+function shiftDate(date, n) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function dayLabel(date) {
+  const d = new Date(date + 'T12:00:00Z');
+  return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+function ago(ms) {
+  const m = Math.round((Date.now() - ms) / MIN);
+  if (m < 1) return "à l'instant";
+  if (m < 60) return `il y a ${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return `il y a ${h} h${r ? ' ' + String(r).padStart(2, '0') : ''}`;
+}
+const myTime = ms => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const fr1 = v => v.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace('-', '−');
+const sgn = v => (v < 0 ? '−' : '') + Math.abs(v);
+
+/* ───────── Règle Polymarket ───────── */
+// Température d'un METAR en dixièmes de °C : groupe T des remarques, sinon groupe du corps (entier).
+function metarTemp(raw) {
+  const i = raw.indexOf(' RMK ');
+  if (i >= 0) {
+    const m = raw.slice(i + 5).match(/(?:^|\s)T([01])(\d{3})([01])(\d{3})(?=\s|$)/);
+    if (m) return { tenths: (m[1] === '1' ? -1 : 1) * parseInt(m[2], 10), hasT: true };
+  }
+  const body = i >= 0 ? raw.slice(0, i) : raw;
+  const b = body.match(/\s(M?)(\d{2})\/(?:M?\d{2}|\/\/)?(?=\s|$)/);
+  if (b) return { tenths: (b[1] ? -1 : 1) * parseInt(b[2], 10) * 10, hasT: false };
+  return null;
+}
+// Valeur entière qualifiante : °F = °C×9/5+32 arrondi demi vers le haut ; °C arrondi demi vers le haut. Calcul exact en entiers.
+const official = (tenths, unit) => unit === 'F' ? Math.floor((tenths * 9 + 1625) / 50) : Math.floor((tenths + 5) / 10);
+const inUnit = (tenths, unit) => unit === 'F' ? tenths * 9 / 50 + 32 : tenths / 10;
+const cToUnit = (c, unit) => unit === 'F' ? c * 9 / 5 + 32 : c;
+// Lecture 5 min ASOS : degrés Celsius ENTIERS → fourchette des valeurs entières possibles dans l'unité du marché.
+function hfRange(o, unit) {
+  const c = Math.round(o.tenths / 10), lo = official(c * 10 - 5, unit), hi = official(c * 10 + 4, unit);
+  return { c, lo, hi, text: unit === 'F' ? `${sgn(c)} °C → ${sgn(lo)} à ${sgn(hi)} °F` : `${sgn(c)} °C` };
+}
+function hfTrend(o, last) {
+  if (!last) return '';
+  const c10 = Math.round(o.tenths / 10) * 10;
+  if (c10 - 5 > last.tenths) return '<span class="chip hot">↑ au-dessus du dernier METAR</span>';
+  if (c10 + 5 <= last.tenths) return '<span class="chip cold">↓ sous le dernier METAR</span>';
+  return '<span class="chip">≈ dernier METAR</span>';
+}
+
+/* ───────── Réseau ───────── */
+async function getText(url, timeout = 25000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+    const txt = await r.text();
+    if (!r.ok) throw new Error(/too many/i.test(txt) ? 'trop de requêtes' : `HTTP ${r.status}`);
+    return txt;
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('délai dépassé');
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+function iemUrl(ids, type, startMs, endMs) {
+  const s = new Date(startMs), e = new Date(endMs), q = new URLSearchParams();
+  ids.forEach(id => q.append('station', id));
+  q.append('data', 'metar');
+  [['1', s], ['2', e]].forEach(([k, d]) => {
+    q.set('year' + k, d.getUTCFullYear()); q.set('month' + k, d.getUTCMonth() + 1); q.set('day' + k, d.getUTCDate());
+    q.set('hour' + k, d.getUTCHours()); q.set('minute' + k, 0);
+  });
+  q.set('tz', 'Etc/UTC'); q.set('format', 'onlycomma'); q.set('latlon', 'no'); q.set('missing', 'empty');
+  q.set('report_type', type);
+  return `${IEM}?${q}`;
+}
+
+function parseIem(text, kind) {
+  if (!/^station,valid,metar/.test(text)) {
+    throw new Error(/too many/i.test(text) ? 'IEM limite les requêtes, nouvel essai au prochain cycle' : 'réponse IEM inattendue');
+  }
+  const out = {};
+  for (const line of text.split('\n').slice(1)) {
+    if (!line.trim()) continue;
+    const a = line.indexOf(','), b = line.indexOf(',', a + 1);
+    if (a < 0 || b < 0) continue;
+    const st = BY_IEM[line.slice(0, a)];
+    if (!st) continue;
+    const t = Date.parse(line.slice(a + 1, b).replace(' ', 'T') + ':00Z');
+    if (!Number.isFinite(t)) continue;
+    const raw = line.slice(b + 1).trim();
+    const tp = metarTemp(raw);
+    if (!tp) continue;
+    const p = lp(t, st.tz);
+    (out[st.id] ||= []).push({ t, tenths: tp.tenths, hasT: tp.hasT, kind, raw, ld: p.date, lm: p.min });
+  }
+  return out;
+}
+
+// METAR de routine faisant foi : UNE requête par cycle (IEM bloque les rafales), avec attente croissante en cas de refus.
+async function fetchRoutine(force) {
+  const now = Date.now();
+  if (!force && now < S.asosNext) return;
+  const d0 = new Date(now - 2 * DAY); d0.setUTCHours(0, 0, 0, 0);
+  try {
+    S.routine = parseIem(await getText(iemUrl(STATIONS.map(s => s.iem), 3, +d0, now + 2 * HOUR)), 'R');
+    S.at.asos = now; S.asosFail = 0; S.asosNext = 0;
+    delete S.err.asos;
+  } catch (e) {
+    S.asosFail += 1;
+    S.asosNext = now + Math.min(15, 2 * 2 ** (S.asosFail - 1)) * MIN;
+    S.err.asos = `Source METAR principale indisponible (${e.message}). Relevés lus dans l'historique IEM, SPECI repérés à l'heure d'émission.`;
+  }
+}
+
+// Historique IEM d'une journée locale : lectures 5 min (US) + rapports METAR/SPECI non typés.
+async function loadOb(st, date, force = false) {
+  const key = `${st.id}|${date}`, c = S.ox[key];
+  const ttl = date === todayOf(st) ? 4 * MIN : 30 * MIN;
+  if (c && !force && Date.now() - c.at < ttl) return;
+  try {
+    const j = JSON.parse(await getText(`${IEM_HIST}?station=${st.iem}&network=${st.net}&date=${date}&full=1`));
+    const X = [], H = [];
+    for (const x of j.data || []) {
+      const raw = String(x.raw || '').trim();
+      const t = Date.parse(x.utc_valid);
+      if (!raw || !Number.isFinite(t)) continue;
+      const tp = metarTemp(raw);
+      if (!tp) continue;
+      const p = lp(t, st.tz);
+      const o = { t, tenths: tp.tenths, hasT: tp.hasT, raw, ld: p.date, lm: p.min };
+      // Lectures 5 min : seulement celles au dixième (les autres, en degrés entiers, font des créneaux sur la courbe).
+      if (/\bMADISHF\b/.test(raw)) { if (tp.hasT) H.push({ ...o, kind: 'H' }); } else X.push({ ...o, kind: 'X' });
+    }
+    S.ox[key] = { at: Date.now(), rows: X };
+    if (H.length) mergeHf(st.id, H);
+    S.at.ob = Date.now();
+    delete S.err.ob;
+  } catch (e) { S.err.ob = 'Historique IEM : ' + e.message; }
+}
+
+function mergeHf(id, rows) {
+  const m = new Map((S.hf[id] || []).map(o => [o.t, o]));
+  rows.forEach(o => m.set(o.t, o));
+  const cutoff = Date.now() - 50 * HOUR;
+  S.hf[id] = [...m.values()].filter(o => o.t >= cutoff && o.hasT).sort((x, y) => x.t - y.t);
+}
+
+// Minutes d'émission des METAR de routine : grille de la station (WSSS/WMKK émettent aussi à :30, qu'IEM ne
+// classe pas en « routine » alors que l'AWC les publie comme METAR) + minutes apprises sur les données IEM.
+function routineMinutes(st) {
+  const n = {};
+  (S.routine[st.id] || []).forEach(o => { const m = Math.round(o.t / MIN) % 60; n[m] = (n[m] || 0) + 1; });
+  const learned = Object.keys(n).filter(m => n[m] >= 3).map(Number);
+  return [...new Set([...st.rmin, ...learned])];
+}
+
+async function fetchForecast() {
+  if (S.at.fc && Date.now() - S.at.fc < FC_TTL) return;
+  const q = new URLSearchParams({
+    latitude: STATIONS.map(s => s.lat).join(','), longitude: STATIONS.map(s => s.lon).join(','),
+    hourly: 'temperature_2m', past_days: '2', forecast_days: '2', timezone: 'GMT',
+  });
+  const j = JSON.parse(await getText(`${OPEN_METEO}?${q}`));
+  const arr = Array.isArray(j) ? j : [j];
+  STATIONS.forEach((st, i) => {
+    const h = arr[i] && arr[i].hourly;
+    if (!h) return;
+    S.fc[st.id] = h.time.map((t, k) => {
+      const ms = Date.parse(t + ':00Z'), c = h.temperature_2m[k];
+      if (c == null) return null;
+      const p = lp(ms, st.tz);
+      return { t: ms, v: cToUnit(c, st.unit), ld: p.date, lm: p.min };
+    }).filter(Boolean);
+  });
+  S.at.fc = Date.now();
+  delete S.err.fc;
+}
+
+/* ───────── Marché Polymarket ───────── */
+function parseLabel(label) {
+  const m = String(label || '').replace(/–/g, '-').match(/^\s*(-?\d+)(?:\s*-\s*(-?\d+))?\s*°?\s*[CF]?\s*(or below|or higher|or above)?/i);
+  if (!m) return null;
+  const a = +m[1], b = m[2] != null ? +m[2] : a, tail = (m[3] || '').toLowerCase();
+  if (tail.includes('below')) return [null, b];
+  if (tail) return [a, null];
+  return [a, b];
+}
+function bucketText(b, unit) {
+  const u = `°${unit}`;
+  if (b.lo == null) return `≤ ${sgn(b.hi)}${u}`;
+  if (b.hi == null) return `≥ ${sgn(b.lo)}${u}`;
+  if (b.lo === b.hi) return `${sgn(b.lo)}${u}`;
+  return `${sgn(b.lo)}–${sgn(b.hi)}${u}`;
+}
+function price(b) {
+  if (b.bid != null && b.ask != null && b.ask - b.bid <= 0.10) return (b.bid + b.ask) / 2;
+  if (b.last != null && !b.closed) return b.last;
+  return b.op;
+}
+const slugOf = (st, kind, date) => { const [y, m, d] = date.split('-').map(Number); return `${kind}-temperature-in-${st.slug}-on-${MONTHS[m - 1]}-${d}-${y}`; };
+
+async function loadMarket(st, kind, date, force = false) {
+  const key = `${st.id}|${kind}|${date}`, c = S.mk[key];
+  if (c && !force && Date.now() - c.at < MK_TTL) return c;
+  try {
+    const slug = slugOf(st, kind, date);
+    const r = await fetch(`${GAMMA}/events/slug/${slug}`, { cache: 'no-store' });
+    if (r.status === 404) { S.mk[key] = { at: Date.now(), none: true }; return S.mk[key]; }
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    const buckets = [];
+    for (const m of j.markets || []) {
+      const b = parseLabel(m.groupItemTitle);
+      if (!b) continue;
+      let p = [];
+      try { p = JSON.parse(m.outcomePrices || '[]'); } catch { p = []; }
+      buckets.push({
+        lo: b[0], hi: b[1], bid: num(m.bestBid), ask: num(m.bestAsk), last: num(m.lastTradePrice), op: num(p[0]),
+        closed: !!m.closed, won: m.closed && p[0] === '1' && p[1] === '0',
+      });
+    }
+    buckets.sort((x, y) => (x.lo ?? -1e9) - (y.lo ?? -1e9));
+    S.mk[key] = { at: Date.now(), slug, closed: !!j.closed, src: j.resolutionSource || null, vol: num(j.volume), buckets };
+    delete S.err.market;
+  } catch (e) {
+    S.err.market = 'Polymarket : ' + e.message;
+    if (c) return c;
+    S.mk[key] = { at: Date.now(), failed: true };
+  }
+  return S.mk[key];
+}
+const mkGet = (st, kind, date) => S.mk[`${st.id}|${kind}|${date}`];
+
+function bucketState(b, kind, val) {
+  if (val == null) return 'open';
+  if ((b.lo == null || val >= b.lo) && (b.hi == null || val <= b.hi)) return 'here';
+  if (kind === 'highest' && b.hi != null && b.hi < val) return 'dead';
+  if (kind === 'lowest' && b.lo != null && b.lo > val) return 'dead';
+  return 'open';
+}
+
+/* ───────── Données d'une journée ───────── */
+function dayData(st, date) {
+  // Routine faisant foi (asos.py type 3), complétée par l'historique : un rapport absent de la liste faisant foi
+  // est un METAR plus récent s'il tombe à une minute de routine, sinon un SPECI.
+  const R = (S.routine[st.id] || []).filter(o => o.ld === date);
+  const Sp = [];
+  const known = R.map(o => o.t), rm = routineMinutes(st);
+  for (const x of ((S.ox[`${st.id}|${date}`] || {}).rows || [])) {
+    if (known.some(t => Math.abs(t - x.t) < MIN)) continue;
+    if (rm.includes(Math.round(x.t / MIN) % 60)) R.push({ ...x, kind: 'R', guess: true });
+    else Sp.push({ ...x, kind: 'S' });
+  }
+  R.sort((a, b) => a.t - b.t);
+  const H = (S.hf[st.id] || []).filter(o => o.ld === date);
+  const F = (S.fc[st.id] || []).filter(f => f.ld === date);
+  let mx = null, mn = null, hfMax = null;
+  for (const o of R) {
+    if (!mx || o.tenths > mx.tenths) mx = o;
+    if (!mn || o.tenths < mn.tenths) mn = o;
+  }
+  for (const o of H) if (!hfMax || o.tenths > hfMax.tenths) hfMax = o;
+  const isToday = date === todayOf(st);
+  const now = Date.now(), last = R[R.length - 1] || null;
+  // Prévision recalée : écart entre le dernier METAR et la prévision à la même heure, appliqué au reste de la journée.
+  const fcAt = t => {
+    for (let i = 1; i < F.length; i++) if (F[i].t >= t && F[i - 1].t <= t) return F[i - 1].v + (F[i].v - F[i - 1].v) * (t - F[i - 1].t) / (F[i].t - F[i - 1].t);
+    return null;
+  };
+  const f0 = last ? fcAt(last.t) : null;
+  const bias = f0 == null ? 0 : inUnit(last.tenths, st.unit) - f0;
+  const rest = isToday ? F.filter(f => f.t > now) : [];
+  const restMax = rest.length ? Math.max(...rest.map(f => f.v)) + bias : null;
+  const restMin = rest.length ? Math.min(...rest.map(f => f.v)) + bias : null;
+  const peak = F.length ? F.reduce((a, b) => (b.v > a.v ? b : a)) : null;
+  return {
+    R, Sp, H, F, mx, mn, hfMax, isToday, restMax, restMin, bias: f0 == null ? null : bias, peak,
+    last, lastH: H[H.length - 1] || null,
+    mxI: mx ? official(mx.tenths, st.unit) : null, mnI: mn ? official(mn.tenths, st.unit) : null,
+  };
+}
+
+function nextMetar(st) {
+  const today = todayOf(st);
+  const R = [...dayData(st, shiftDate(today, -1)).R, ...dayData(st, today).R];
+  if (R.length < 3) return null;
+  const gaps = [];
+  for (let i = Math.max(1, R.length - 6); i < R.length; i++) gaps.push((R[i].t - R[i - 1].t) / MIN);
+  gaps.sort((a, b) => a - b);
+  const g = gaps[Math.floor(gaps.length / 2)];
+  const step = g <= 40 ? 30 : 60;
+  let t = R[R.length - 1].t + step * MIN;
+  while (t < Date.now() - 10 * MIN) t += step * MIN;
+  return t;
+}
+
+/* ───────── Graphiques ───────── */
+function sparkline(st, d) {
+  const W = 300, H = 48, pts = d.R.map(o => ({ m: o.lm, v: inUnit(o.tenths, st.unit) })), fc = d.F.map(f => ({ m: f.lm, v: f.v }));
+  const vals = [...pts, ...fc].map(p => p.v);
+  if (!vals.length) return '';
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 3) { const c = (hi + lo) / 2; lo = c - 1.5; hi = c + 1.5; }
+  const X = m => (W * m / 1440).toFixed(1), Y = v => (4 + (H - 8) * (hi - v) / (hi - lo)).toFixed(1);
+  const path = a => a.map((p, i) => (i ? 'L' : 'M') + X(p.m) + ' ' + Y(p.v)).join('');
+  let s = `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">`;
+  s += `<line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+  if (d.mx) s += `<line x1="0" x2="${W}" y1="${Y(inUnit(d.mx.tenths, st.unit))}" y2="${Y(inUnit(d.mx.tenths, st.unit))}" stroke="var(--hot)" stroke-width="1" stroke-dasharray="2 3" vector-effect="non-scaling-stroke" opacity=".8"/>`;
+  if (fc.length) s += `<path d="${path(fc)}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" opacity=".7"/>`;
+  if (pts.length > 1) s += `<path d="${path(pts)}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  if (d.isToday) { const m = lp(Date.now(), st.tz).min; s += `<line x1="${X(m)}" x2="${X(m)}" y1="0" y2="${H}" stroke="var(--accent)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`; }
+  return s + '</svg>';
+}
+
+function chart(st, d, W, band) {
+  const H = 236, pl = 36, pr = 10, pt = 16, pb = 26;
+  const P = o => ({ m: o.lm, v: inUnit(o.tenths, st.unit), o });
+  // Lectures 5 min (au degré entier) : seulement depuis le dernier METAR, là où elles renseignent sur la suite.
+  const since = d.last ? d.last.t - 10 * MIN : -Infinity;
+  const pts = d.R.map(P), sp = d.Sp.map(P), hf = d.H.filter(o => o.t >= since).map(P), fc = d.F.map(f => ({ m: f.lm, v: f.v }));
+  const vals = [...pts, ...sp, ...hf, ...fc].map(p => p.v);
+  if (!vals.length) return '<div class="nochart">Pas encore de relevé pour cette journée locale.</div>';
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 4) { const c = (hi + lo) / 2; lo = c - 2; hi = c + 2; }
+  lo = Math.floor(lo - 0.6); hi = Math.ceil(hi + 0.6);
+  const X = m => pl + (W - pl - pr) * m / 1440, Y = v => pt + (H - pt - pb) * (hi - v) / (hi - lo);
+  const path = a => a.map((p, i) => (i ? 'L' : 'M') + X(p.m).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join('');
+  const range = hi - lo, step = range <= 8 ? 1 : range <= 16 ? 2 : range <= 40 ? 5 : 10;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Températures de la journée à ${esc(st.city)}">`;
+  // Tranche du marché contenant le max actuel
+  if (band) {
+    const top = Math.min(hi, band.hi == null ? hi : band.hi + 0.5), bot = Math.max(lo, band.lo == null ? lo : band.lo - 0.5);
+    if (top > bot) {
+      s += `<rect x="${pl}" y="${Y(top).toFixed(1)}" width="${W - pl - pr}" height="${(Y(bot) - Y(top)).toFixed(1)}" fill="var(--hot)" opacity=".09"/>`;
+      s += `<text x="${W - pr - 4}" y="${(Y(top) + 12).toFixed(1)}" text-anchor="end" style="fill:var(--hot)">tranche ${esc(band.text)}</text>`;
+    }
+  }
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    s += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`;
+    s += `<text x="${pl - 6}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end">${sgn(v)}°</text>`;
+  }
+  for (let h = 0; h <= 24; h += 6) {
+    s += `<text x="${X(h * 60).toFixed(1)}" y="${H - 8}" text-anchor="${h === 0 ? 'start' : h === 24 ? 'end' : 'middle'}">${h} h</text>`;
+  }
+  if (fc.length) s += `<path d="${path(fc)}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4" opacity=".8"/>`;
+  if (hf.length) {
+    const step = hf.map((p, i) => (i ? `H${X(p.m).toFixed(1)}V${Y(p.v).toFixed(1)}` : `M${X(p.m).toFixed(1)} ${Y(p.v).toFixed(1)}`)).join('');
+    s += `<path d="${step}" fill="none" stroke="var(--accent)" stroke-width="2" opacity=".75"/>`;
+    const e = hf[hf.length - 1];
+    s += `<circle cx="${X(e.m).toFixed(1)}" cy="${Y(e.v).toFixed(1)}" r="3" fill="var(--accent)"/>`;
+  }
+  if (pts.length > 1) s += `<path d="${path(pts)}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/>`;
+  pts.forEach(p => { s += `<circle cx="${X(p.m).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.6" fill="var(--ink)"/>`; });
+  sp.forEach(p => {
+    const x = X(p.m), y = Y(p.v);
+    s += `<path d="M${x.toFixed(1)} ${(y - 4).toFixed(1)}l4 4l-4 4l-4 -4z" fill="var(--surface)" stroke="var(--warn)" stroke-width="1.5"/>`;
+  });
+  if (d.isToday) {
+    const m = lp(Date.now(), st.tz).min;
+    s += `<line x1="${X(m).toFixed(1)}" x2="${X(m).toFixed(1)}" y1="${pt - 6}" y2="${H - pb}" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="3 3"/>`;
+  }
+  const mark = (o, color, txt, above) => {
+    const x = X(o.lm), y = Y(inUnit(o.tenths, st.unit));
+    const anchor = x > W - 60 ? 'end' : x < pl + 40 ? 'start' : 'middle';
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.5" fill="none" stroke="${color}" stroke-width="2"/>` +
+      `<text x="${x.toFixed(1)}" y="${(above ? y - 10 : y + 18).toFixed(1)}" text-anchor="${anchor}" style="fill:${color};font-weight:600">${txt}</text>`;
+  };
+  if (d.mn && d.mx && d.mn !== d.mx) s += mark(d.mn, 'var(--cold)', `min ${sgn(d.mnI)}°`, false);
+  if (d.mx) s += mark(d.mx, 'var(--hot)', `max ${sgn(d.mxI)}°`, true);
+  return s + '</svg>';
+}
+
+/* ───────── Rendu : liste ───────── */
+function marketLine(st, d, date) {
+  const mk = mkGet(st, 'highest', date);
+  if (!mk) return '<span class="chip">chargement…</span>';
+  if (mk.none) return '<span class="chip">pas de marché ce jour</span>';
+  if (mk.failed || !mk.buckets.length) return '<span class="chip warn">indisponible</span>';
+  let fav = null;
+  mk.buckets.forEach(b => { const p = price(b); if (p != null && (!fav || p > price(fav))) fav = b; });
+  const here = d.mxI != null ? mk.buckets.find(b => bucketState(b, 'highest', d.mxI) === 'here') : null;
+  const dead = d.mxI != null ? mk.buckets.filter(b => bucketState(b, 'highest', d.mxI) === 'dead').length : 0;
+  const c = b => { const p = price(b); return p == null ? '–' : `${Math.round(p * 100)} ¢`; };
+  let s = fav ? `favori <b>${esc(bucketText(fav, st.unit))}</b> ${c(fav)}` : '';
+  if (here && here !== fav) s += ` · max actuel dans <b>${esc(bucketText(here, st.unit))}</b> ${c(here)}`;
+  if (here && here === fav) s += ' · contient le max actuel';
+  if (dead) s += ` · <span style="color:var(--muted)">${dead} tranche${dead > 1 ? 's' : ''} éliminée${dead > 1 ? 's' : ''}</span>`;
+  return s;
+}
+
+function forecastChip(st, d) {
+  if (!d.isToday || d.restMax == null || !d.mx) return '';
+  const mxv = inUnit(d.mx.tenths, st.unit);
+  const restI = Math.floor(d.restMax + 0.5);
+  const nowMin = lp(Date.now(), st.tz).min;
+  const peak = d.peak ? Math.round(d.peak.lm / 60) : null;
+  if (d.restMax < mxv - 0.3) return `<span class="chip ok">max probablement atteint</span> reste du jour ≈ ${sgn(restI)}°`;
+  const when = peak != null && peak * 60 > nowMin ? `pic prévu vers ${peak} h · ` : '';
+  return `${when}reste du jour ≈ <b>${sgn(restI)}°</b>`;
+}
+
+function renderList() {
+  const html = STATIONS.map(st => {
+    const date = todayOf(st), d = dayData(st, date), u = st.unit;
+    const nowLoc = lp(Date.now(), st.tz);
+    const last = d.last;
+    const cur = last
+      ? `<div class="v num">${sgn(official(last.tenths, u))}<small>°${u}</small></div><div class="sub">à ${hm(last.lm)}</div><div class="sub">${ago(last.t)}</div>`
+      : `<div class="v num na">–</div><div class="sub">pas encore de METAR</div>`;
+    const ext = (o, i, lab, cls) => `<div class="metric ${cls}"><label>${lab}</label>` + (o
+      ? `<div class="v num">${sgn(i)}<small>°</small></div><div class="sub">à ${hm(o.lm)}</div>`
+      : `<div class="v num na">–</div><div class="sub">&nbsp;</div>`) + '</div>';
+    const nx = nextMetar(st);
+    let live = '';
+    if (st.hf && d.lastH && (!last || d.lastH.t > last.t)) {
+      live = `<div class="line"><span class="k">5 min</span><span class="t"><b>${hfRange(d.lastH, u).text}</b> à ${hm(d.lastH.lm)} ${hfTrend(d.lastH, last)}</span></div>`;
+    }
+    const fcs = forecastChip(st, d);
+    return `<a class="card" href="#${st.id.toLowerCase()}">
+      <div class="card-head">
+        <span class="city">${esc(st.city)}</span><span class="icao">${st.id}</span>
+        <span class="clock"><b>${hm(nowLoc.min)}</b> ${esc(dayLabel(date))}</span>
+      </div>
+      <div class="metrics">
+        <div class="metric"><label>Actuel</label>${cur}</div>
+        ${ext(d.mx, d.mxI, 'Max du jour', 'mx')}
+        ${ext(d.mn, d.mnI, 'Min du jour', 'mn')}
+      </div>
+      ${sparkline(st, d)}
+      <div class="lines">
+        ${live}
+        ${nx ? `<div class="line"><span class="k">Prochain</span><span class="t">METAR attendu vers ${hm(lp(nx, st.tz).min)}</span></div>` : ''}
+        ${fcs ? `<div class="line"><span class="k">Prévision</span><span class="t">${fcs}</span></div>` : ''}
+        <div class="line"><span class="k">Marché</span><span class="t">${marketLine(st, d, date)}</span></div>
+      </div>
+    </a>`;
+  }).join('');
+  $('#cards').innerHTML = html;
+}
+
+/* ───────── Rendu : détail ───────── */
+function bucketsHtml(st, mk, kind, val, finished) {
+  if (!mk) return '<div class="bk-note">Chargement du marché…</div>';
+  if (mk.none) return `<div class="bk-note">Pas de marché « ${kind === 'highest' ? 'température la plus haute' : 'température la plus basse'} » pour cette journée.</div>`;
+  if (mk.failed) return '<div class="bk-note">Marché indisponible pour le moment.</div>';
+  const maxP = Math.max(0.01, ...mk.buckets.map(b => price(b) ?? 0));
+  const rows = mk.buckets.map(b => {
+    const p = price(b), state = bucketState(b, kind, val);
+    const fav = p != null && p === maxP;
+    const cls = ['bk', state, kind === 'lowest' ? 'low' : '', fav ? 'fav' : ''].join(' ');
+    const tag = b.won ? ' ✓' : '';
+    return `<div class="${cls}"><span class="lab">${esc(bucketText(b, st.unit))}${tag}</span>` +
+      `<span class="bar"><i style="width:${p == null ? 0 : Math.max(1.5, p / maxP * 100).toFixed(1)}%"></i></span>` +
+      `<span class="px">${p == null ? '–' : Math.round(p * 100) + '¢'}</span></div>`;
+  }).join('');
+  const dead = val == null ? 0 : mk.buckets.filter(b => bucketState(b, kind, val) === 'dead').length;
+  let note = '';
+  if (val != null) {
+    note = finished
+      ? `Valeur calculée sur les METAR : <b>${sgn(val)}°${st.unit}</b>, tranche surlignée.`
+      : `Surlignée : tranche qui contient le ${kind === 'highest' ? 'max' : 'min'} actuel (${sgn(val)}°${st.unit}).` +
+        (dead ? ` Barrées : ${dead} tranche${dead > 1 ? 's' : ''} déjà impossible${dead > 1 ? 's' : ''}, le ${kind === 'highest' ? 'max ne peut que monter' : 'min ne peut que baisser'}.` : '');
+  }
+  if (mk.closed) note += ' Marché clos' + (mk.buckets.some(b => b.won) ? ', ✓ = tranche gagnante officielle.' : '.');
+  const vol = mk.vol ? ` · volume ${Math.round(mk.vol).toLocaleString('fr-FR')} $` : '';
+  return `<div class="buckets">${rows}</div><div class="bk-note">${note} Prix : milieu de fourchette si l'écart ≤ 10 ¢, sinon dernier échange${vol}.</div>`;
+}
+
+function renderDetail(st) {
+  const today = todayOf(st), date = S.day === 'today' ? today : shiftDate(today, -1);
+  const d = dayData(st, date), u = st.unit, finished = date !== today;
+  const nowLoc = lp(Date.now(), st.tz);
+  const last = d.last;
+  const mkH = mkGet(st, 'highest', date), mkL = mkGet(st, 'lowest', date);
+  const hasLow = mkL && !mkL.none && !mkL.failed;
+  if (S.kind === 'lowest' && !hasLow && mkL) S.kind = 'highest';
+  const kind = S.kind, mk = kind === 'highest' ? mkH : mkL, val = kind === 'highest' ? d.mxI : d.mnI;
+
+  const metric = (lab, cls, o, i) => `<div class="metric ${cls}"><label>${lab}</label>` + (o
+    ? `<div class="v num">${sgn(i)}<small>°${u}</small></div><div class="sub">${hm(o.lm)} · ${o.hasT ? fr1(o.tenths / 10) : sgn(o.tenths / 10)} °C</div>`
+    : '<div class="v num na">–</div><div class="sub">&nbsp;</div>') + '</div>';
+
+  const facts = [];
+  if (!finished && last) facts.push(`<div class="line"><span class="k">Dernier</span><span class="t">METAR de ${hm(last.lm)} (${ago(last.t)}) : <b>${sgn(official(last.tenths, u))}°${u}</b>${last.hasT ? ` · ${fr1(last.tenths / 10)} °C` : ''}</span></div>`);
+  if (!finished) { const nx = nextMetar(st); if (nx) facts.push(`<div class="line"><span class="k">Prochain</span><span class="t">METAR attendu vers ${hm(lp(nx, st.tz).min)} heure locale (${myTime(nx)} chez vous)</span></div>`); }
+  if (st.hf && d.lastH && !finished) {
+    facts.push(`<div class="line"><span class="k">5 min</span><span class="t">dernière lecture <b>${hfRange(d.lastH, u).text}</b> à ${hm(d.lastH.lm)} ${hfTrend(d.lastH, last)}` +
+      ' <span style="color:var(--muted)">(capteur au degré Celsius entier, indicatif, ne compte pas)</span></span></div>');
+  }
+  const spOver = d.Sp.filter(o => d.mx && o.tenths > d.mx.tenths);
+  if (spOver.length) facts.push(`<div class="line"><span class="k">SPECI</span><span class="t"><span class="chip warn">${spOver.length} SPECI plus chaud${spOver.length > 1 ? 's' : ''}</span> ignoré${spOver.length > 1 ? 's' : ''} par la règle</span></div>`);
+  const fcs = forecastChip(st, d);
+  if (fcs) facts.push(`<div class="line"><span class="k">Prévision</span><span class="t">${fcs}</span></div>`);
+  if (d.isToday && d.bias != null && Math.abs(d.bias) >= 0.1) facts.push(`<div class="line"><span class="k">Modèle</span><span class="t">Open-Meteo ${d.bias > 0 ? 'sous' : 'au-dessus de'} l'observé de ${fr1(Math.abs(d.bias))}° au dernier METAR ; la prévision ci-dessus est recalée d'autant <span style="color:var(--muted)">(indicatif)</span></span></div>`);
+  if (!d.R.some(o => o.hasT) && d.R.length) facts.push(`<div class="line"><span class="k">Précision</span><span class="t">Pas de groupe T à ${esc(st.id)} : la règle utilise les degrés entiers du corps du METAR.</span></div>`);
+
+  const rows = [...d.R, ...d.Sp].sort((a, b) => b.t - a.t).map(o => {
+    const tags = [];
+    if (o === d.mx) tags.push('<span class="chip hot">max</span>');
+    if (o === d.mn && d.mn !== d.mx) tags.push('<span class="chip cold">min</span>');
+    const type = o.kind === 'S' ? '<span class="chip warn">SPECI</span>' : '<span class="chip">METAR</span>';
+    const main = `<tr class="${o.kind === 'S' ? 'speci' : ''} ${S.raw ? 'has-raw' : ''}"><td>${hm(o.lm)}</td><td class="o">${sgn(official(o.tenths, u))}°</td>` +
+      `<td>${o.hasT ? fr1(o.tenths / 10) : sgn(o.tenths / 10)} °C</td><td>${type} ${tags.join(' ')}</td></tr>`;
+    return main + (S.raw ? `<tr class="raw"><td colspan="4">${esc(o.raw)}</td></tr>` : '');
+  }).join('');
+
+  const awc = (mkH && mkH.src && /^https:\/\//.test(mkH.src)) ? mkH.src : `https://aviationweather.gov/api/data/metar?ids=${st.id}&format=raw&hours=30`;
+  const slug = slugOf(st, kind, date);
+
+  $('#detailView').innerHTML = `
+    <div class="d-head">
+      <a class="back" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Stations</a>
+      <div class="seg" role="group" aria-label="Journée">
+        <button type="button" data-day="yesterday" aria-pressed="${S.day === 'yesterday'}">Hier</button>
+        <button type="button" data-day="today" aria-pressed="${S.day === 'today'}">Aujourd'hui</button>
+      </div>
+    </div>
+    <div class="d-title"><h1>${esc(st.city)}</h1><span class="icao">${st.id}</span></div>
+    <div class="d-sub">${esc(st.place)} · ${esc(dayLabel(date))} (journée locale) · il est ${hm(nowLoc.min)} sur place, ${myTime(Date.now())} chez vous</div>
+
+    <section class="panel">
+      <div class="big">
+        <div class="metric"><label>${finished ? 'Dernier' : 'Actuel'}</label>${last ? `<div class="v num">${sgn(official(last.tenths, u))}<small>°${u}</small></div><div class="sub">${hm(last.lm)}</div>` : '<div class="v num na">–</div><div class="sub">&nbsp;</div>'}</div>
+        ${metric(finished ? 'Max final' : 'Max', 'mx', d.mx, d.mxI)}
+        ${metric(finished ? 'Min final' : 'Min', 'mn', d.mn, d.mnI)}
+      </div>
+      <div class="facts">${facts.join('')}</div>
+    </section>
+
+    <section class="panel">
+      <h2>Courbe de la journée</h2>
+      <div class="chart-box" id="chartBox"></div>
+      <div class="legend">
+        <span><i style="border-color:var(--ink)"></i>METAR de routine</span>
+        ${st.hf ? '<span><i style="border-color:var(--accent)"></i>lecture 5 min</span>' : ''}
+        <span><i style="border-color:var(--muted);border-top-style:dashed"></i>prévision Open-Meteo</span>
+        ${d.Sp.length ? '<span><i style="border-color:var(--warn)"></i>◇ SPECI (exclu)</span>' : ''}
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Marché Polymarket
+        <span class="tabs" role="group" aria-label="Type de marché">
+          <button type="button" data-kind="highest" aria-pressed="${kind === 'highest'}">Max</button>
+          ${hasLow ? `<button type="button" data-kind="lowest" aria-pressed="${kind === 'lowest'}">Min</button>` : ''}
+        </span>
+      </h2>
+      ${bucketsHtml(st, mk, kind, val, finished)}
+    </section>
+
+    <section class="panel">
+      <h2>Relevés <label class="toggle"><input type="checkbox" id="rawToggle" ${S.raw ? 'checked' : ''}> METAR bruts</label></h2>
+      ${rows ? `<div class="table-scroll"><table class="obs"><thead><tr><th>Heure</th><th>°${u}</th><th>Mesure</th><th>Type</th></tr></thead><tbody>${rows}</tbody></table></div>`
+              : '<div class="bk-note">Aucun METAR pour cette journée locale pour l\'instant.</div>'}
+    </section>
+
+    <section class="panel">
+      <h2>Sources</h2>
+      <div class="links">
+        <a href="${esc(awc)}" target="_blank" rel="noopener">METAR officiels (AWC)</a>
+        <a href="https://polymarket.com/event/${esc(slug)}" target="_blank" rel="noopener">Marché sur Polymarket</a>
+        <a href="https://mesonet.agron.iastate.edu/sites/obhistory.php?station=${st.iem}&network=${st.unit === 'F' ? ({ LGA: 'NY', LAX: 'CA', MIA: 'FL' })[st.iem] + '_ASOS' : ({ WSSS: 'SG__ASOS', WMKK: 'MY__ASOS' })[st.iem]}" target="_blank" rel="noopener">Historique IEM</a>
+      </div>
+    </section>`;
+  drawChart(st, d, date, mkH);
+}
+
+function drawChart(st, d, date, mkH) {
+  const box = $('#chartBox');
+  if (!box) return;
+  let band = null;
+  if (mkH && mkH.buckets && d.mxI != null) {
+    const b = mkH.buckets.find(x => bucketState(x, 'highest', d.mxI) === 'here');
+    if (b) band = { lo: b.lo, hi: b.hi, text: bucketText(b, st.unit) };
+  }
+  box.innerHTML = chart(st, d, Math.max(280, Math.floor(box.clientWidth || 320)), band);
+}
+
+/* ───────── Routage & cycle ───────── */
+function current() { return BY_HASH[(location.hash || '').slice(1).toLowerCase()] || null; }
+
+function render() {
+  const st = current();
+  $('#listView').hidden = !!st;
+  $('#detailView').hidden = !st;
+  if (st) renderDetail(st); else renderList();
+  renderSync();
+}
+
+const dataAt = () => Math.max(S.at.asos || 0, S.at.ob || 0) || null;
+
+function renderSync() {
+  const t = dataAt();
+  $('#syncText').innerHTML = S.busy ? 'Mise à jour…' : t ? `Mis à jour <b>${myTime(t)}</b><br>${ago(t)}` : 'Pas encore de données';
+  $('#refreshBtn').classList.toggle('spin', S.busy);
+  const errs = Object.values(S.err);
+  const b = $('#banner');
+  b.hidden = !errs.length;
+  b.textContent = errs.length ? errs.join(' · ') : '';
+}
+
+const viewDate = st => S.day === 'today' ? todayOf(st) : shiftDate(todayOf(st), -1);
+
+// Ce qu'une station a besoin de charger : marché du jour (liste) ; marchés max/min + historique de la journée affichée (détail).
+async function loadStation(st, force = false) {
+  const today = todayOf(st), open = current() === st;
+  const jobs = [loadMarket(st, 'highest', today, force), loadOb(st, today, force)];
+  if (open) {
+    const date = viewDate(st);
+    jobs.push(loadMarket(st, 'lowest', date, force));
+    if (date !== today) jobs.push(loadMarket(st, 'highest', date, force), loadOb(st, date, force));
+  }
+  await Promise.allSettled(jobs);
+}
+
+async function refresh(force = false) {
+  if (S.busy) return;
+  S.busy = true; S.lastTry = Date.now(); renderSync();
+  if (force) S.at.fc = 0;
+  await Promise.allSettled([
+    fetchRoutine(force),
+    fetchForecast().catch(e => { S.err.fc = 'Prévision : ' + e.message; }),
+    ...STATIONS.map(s => loadStation(s, force)),
+  ]);
+  S.busy = false;
+  saveCache();
+  render();
+}
+
+function saveCache() {
+  const ox = {};
+  for (const k in S.ox) ox[k] = { at: 0, rows: S.ox[k].rows }; // à recharger au prochain cycle
+  store.set(CACHE_KEY, { routine: S.routine, ox, hf: S.hf, fc: S.fc, at: { asos: S.at.asos, ob: S.at.ob, fc: S.at.fc } });
+}
+function loadCache() {
+  const c = store.get(CACHE_KEY, null);
+  if (!c || !c.at || Date.now() - Math.max(c.at.asos || 0, c.at.ob || 0) > 2 * DAY) return;
+  S.routine = c.routine || {}; S.ox = c.ox || {}; S.hf = c.hf || {}; S.fc = c.fc || {};
+  S.at = { asos: c.at.asos || 0, ob: c.at.ob || 0, fc: c.at.fc || 0 };
+}
+
+document.addEventListener('click', e => {
+  const dayBtn = e.target.closest('[data-day]');
+  if (dayBtn) {
+    S.day = dayBtn.dataset.day; render();
+    const st = current(); if (st) loadStation(st).then(render);
+    return;
+  }
+  const kindBtn = e.target.closest('[data-kind]');
+  if (kindBtn) { S.kind = kindBtn.dataset.kind; render(); }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'rawToggle') { S.raw = e.target.checked; render(); }
+});
+$('#refreshBtn').addEventListener('click', () => refresh(true));
+window.addEventListener('hashchange', () => {
+  S.day = 'today'; S.kind = 'highest';
+  window.scrollTo(0, 0);
+  render();
+  const st = current();
+  if (st) loadStation(st).then(render);
+});
+let rz;
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const st = current(); if (st) render(); }, 150); });
+// Rafraîchissement : toutes les 5 min quand l'app est visible, jamais plus d'une tentative par minute.
+const due = () => Date.now() - S.lastTry >= MIN && (!dataAt() || Date.now() - dataAt() >= REFRESH);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - S.lastTry >= 2 * MIN) refresh();
+});
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || S.busy) return;
+  if (due()) refresh(); else render();
+}, 30e3);
+
+// Invitation à l'installer sur l'écran d'accueil (iPhone, hors mode app)
+(function installHint() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (ios && !navigator.standalone && !store.get('vigie.hint.done', false)) $('#installHint').hidden = false;
+  $('#hintClose').addEventListener('click', () => { store.set('vigie.hint.done', true); $('#installHint').hidden = true; });
+})();
+
+loadCache();
+render();
+refresh();
+</script>
+</body>
+</html>
