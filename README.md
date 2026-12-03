@@ -44,10 +44,16 @@ Pièges connus :
 - **Les lectures 5 min ASOS (stations US) sont au degré Celsius entier** (`T01600110` = 16,0 °C) : l'app les
   affiche en fourchette (16 °C → 60 à 62 °F) et ne les trace qu'après le dernier METAR.
 
-## Mettre en ligne
+## En ligne
 
-N'importe quel hébergement de fichiers statiques en HTTPS convient (Netlify, GitHub Pages, Cloudflare Pages) :
-déposer le contenu de `docs/`. Sur iPhone : ouvrir l'adresse dans Safari → Partager → « Sur l'écran d'accueil ».
+**https://mahelsaintjulien-alt.github.io/vigie-metar/** (GitHub Pages : branche `main`, dossier `/docs`).
+Sur iPhone : ouvrir l'adresse dans Safari → Partager → « Sur l'écran d'accueil ».
+
+Publier une modification : commit puis push depuis ce dossier, le site est à jour 1 à 2 min plus tard.
+
+```bash
+cd ~/polymarket_weather_live && git add -A && git commit -m "…" && git push
+```
 
 Test local (Mac et téléphone sur le même Wi-Fi) :
 
